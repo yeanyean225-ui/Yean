@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AquaGuard - ระบบรดน้ำอัจฉริยะ</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    <style>
+      /* --- Global & Variables --- */
+:root {
+    --bg-color-dark: #0a0e1a;
+    --card-bg-light: rgba(255, 255, 255, 0.05);
+    --border-color-light: rgba(255, 255, 255, 0.1);
+    --glow-color-blue: #007bff;
+    --glow-color-red: #ff4500;
+    --text-color-light: #e0e6f8;
+    --link-color: #5d9cec;
+    --nav-bg-dark: rgba(10, 14, 26, 0.95);
+}
+
+/* --- Body & Background --- */
+body {
+    background-color: var(--bg-color-dark);
+    font-family: 'Kanit', sans-serif;
+    color: var(--text-color-light);
+    line-height: 1.6;
+    overflow-x: hidden; /* ป้องกัน scrollbar แนวนอน */
+    margin: 0;
+    padding: 0;
+}
+
+/* --- Live Water Surface Effect (Canvas) --- */
+.water-background {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -1;
+    opacity: 0.2;
+}
+
+/* --- Login Overlay --- */
+.login-page {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.9);
+    backdrop-filter: blur(15px);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 9999;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.6s ease;
+}
+.login-page.active {
+    opacity: 1;
+    pointer-events: auto;
+}
+.login-form {
+    background: rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(20px);
+    border: 1px solid var(--border-color-light);
+    border-radius: 20px;
+    padding: 3rem;
+    max-width: 450px;
+    width: 100%;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5), inset 0 0 15px rgba(255, 255, 255, 0.1);
+    animation: fadeIn 0.8s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+.login-form h2 {
+    color: var(--glow-color-blue);
+    font-size: 2.5rem;
+    text-align: center;
+    margin-bottom: 2rem;
+    text-shadow: 0 0 15px var(--glow-color-blue);
+}
+.input-group {
+    margin-bottom: 1.5rem;
+}
+.login-form label {
+    display: block;
+    margin-bottom: 0.5rem;
+    color: var(--text-color-light);
+    font-weight: 500;
+}
+.login-form input {
+    width: 100%;
+    padding: 1rem;
+    border: 1px solid var(--border-color-light);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-color-light);
+    transition: all 0.3s ease;
+    box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.5);
+}
+.login-form input:focus {
+    outline: none;
+    border-color: var(--glow-color-blue);
+    box-shadow: 0 0 20px rgba(0, 123, 255, 0.5), inset 0 0 10px rgba(0, 123, 255, 0.2);
+}
+.cta-button {
+    width: 100%;
+    padding: 1rem;
+    border: none;
+    border-radius: 10px;
+    background: linear-gradient(45deg, var(--glow-color-blue), #2a5298);
+    color: #fff;
+    font-size: 1.2rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    box-shadow: 0 5px 20px rgba(0, 123, 255, 0.3);
+}
+.cta-button:hover {
+    transform: translateY(-3px) scale(1.02);
+    box-shadow: 0 8px 30px rgba(0, 123, 255, 0.5);
+}
+
+/* --- Site Wrapper & Content Area --- */
+.site-wrapper {
+    position: relative;
+    transition: transform 0.5s ease;
+    filter: blur(0);
+    opacity: 0;
+    pointer-events: none;
+    background-color: var(--bg-color-dark); /* เพื่อไม่ให้เห็นพื้นหลังทะลุ */
+}
+.site-wrapper.active {
+    opacity: 1;
+    pointer-events: auto;
+}
+.site-wrapper.nav-open {
+    transform: translateX(-280px); /* ขยับเนื้อหาไปทางซ้ายเมื่อเมนูเปิด */
+    filter: blur(5px); /* ทำให้เนื้อหาเบลอเล็กน้อย */
+}
+
+/* --- Off-Canvas Navigation --- */
+.off-canvas-nav {
+    position: fixed;
+    top: 0;
+    right: 0;
+    width: 280px;
+    height: 100%;
+    background: var(--nav-bg-dark);
+    backdrop-filter: blur(20px);
+    box-shadow: -10px 0 30px rgba(0, 0, 0, 0.6);
+    z-index: 250;
+    transform: translateX(100%); /* ซ่อนเมนูไว้ด้านขวา */
+    transition: transform 0.5s cubic-bezier(0.7, 0, 0.3, 1);
+    display: flex;
+    flex-direction: column;
+    padding: 3rem 1.5rem;
+    align-items: center;
+    justify-content: center;
+    gap: 2rem;
+    border-left: 1px solid var(--border-color-light);
+}
+.off-canvas-nav.open {
+    transform: translateX(0); /* เลื่อนเมนูเข้ามา */
+}
+.off-canvas-nav .close-btn {
+    position: absolute;
+    top: 1.5rem;
+    right: 1.5rem;
+    background: none;
+    border: none;
+    color: var(--text-color-light);
+    font-size: 2rem;
+    cursor: pointer;
+    transition: color 0.3s ease, transform 0.3s ease;
+}
+.off-canvas-nav .close-btn:hover {
+    color: var(--glow-color-red);
+    transform: rotate(90deg);
+}
+.nav-links-full {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    width: 100%;
+    text-align: center;
+}
+.nav-link-full {
+    color: var(--text-color-light);
+    text-decoration: none;
+    font-size: 1.5rem;
+    font-weight: 500;
+    padding: 1rem 0;
+    transition: all 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    letter-spacing: 0.05em;
+    opacity: 0.7;
+}
+.nav-link-full::before {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0;
+    height: 2px;
+    background-color: var(--glow-color-blue);
+    transition: width 0.3s ease;
+}
+.nav-link-full:hover::before,
+.nav-link-full.active::before {
+    width: 80%;
+}
+.nav-link-full:hover {
+    color: #fff;
+    opacity: 1;
+    transform: scale(1.05);
+}
+.nav-link-full.active {
+    color: var(--glow-color-blue);
+    text-shadow: 0 0 10px var(--glow-color-blue);
+    opacity: 1;
+}
+
+/* --- Floating Navigation Toggle Button --- */
+.nav-toggle-btn {
+    position: fixed;
+    top: 1.5rem;
+    right: 1.5rem;
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: linear-gradient(45deg, var(--glow-color-blue), #2a5298);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: #fff;
+    font-size: 1.8rem;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    box-shadow: 0 5px 20px rgba(0, 123, 255, 0.4);
+    z-index: 260; /* ต้องอยู่เหนือเมนู off-canvas */
+    transition: all 0.3s ease;
+    display: none; /* ซ่อนไว้ก่อนที่จะ login */
+}
+.nav-toggle-btn:hover {
+    transform: scale(1.1) rotate(5deg);
+    box-shadow: 0 8px 30px rgba(0, 123, 255, 0.6);
+}
+
+/* --- Header - Hero Section --- */
+header#home {
+    height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    position: relative;
+    z-index: 10;
+    overflow: hidden;
+    padding-top: 0; /* ไม่ต้องมี padding หลบ nav bar อีกต่อไป */
+}
+.hero-content {
+    position: relative;
+    z-index: 2;
+    padding: 0 1rem;
+    max-width: 900px;
+    margin: 0 auto;
+}
+header h1 {
+    font-size: 6rem;
+    text-shadow: 0 0 30px rgba(0, 123, 255, 0.8), 0 0 50px rgba(0, 123, 255, 0.5);
+    animation: heroGlow 2s infinite alternate;
+    margin-bottom: 1rem;
+}
+header p.typewriter { /* เพิ่มคลาส typewriter */
+    font-size: 1.8rem;
+    opacity: 0.8;
+    margin-top: 1rem;
+    position: relative;
+    display: inline-block;
+    white-space: nowrap;
+    overflow: hidden;
+    width: 0; /* เริ่มต้นด้วยความกว้าง 0 */
+    border-right: 3px solid var(--text-color-light); /* cursor */
+    animation: typing 4s steps(40, end) forwards, blink-caret 0.75s step-end infinite;
+    animation-delay: 0.5s; /* หน่วงเวลาเล็กน้อยหลังจาก h1 */
+}
+@keyframes typing {
+    from { width: 0 }
+    to { width: 100% }
+}
+@keyframes blink-caret {
+    from, to { border-color: transparent }
+    50% { border-color: var(--text-color-light) }
+}
+@keyframes heroGlow {
+    from { text-shadow: 0 0 30px rgba(0, 123, 255, 0.8); }
+    to { text-shadow: 0 0 40px rgba(0, 123, 255, 1); }
+}
+
+/* --- General Content Sections --- */
+.container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 4rem 1rem;
+    position: relative;
+    z-index: 10;
+}
+section {
+    padding: 4rem 0;
+    border-bottom: 1px solid var(--border-color-light);
+    opacity: 0;
+    transform: translateY(50px);
+    transition: opacity 1s ease, transform 1s ease;
+}
+section.animate {
+    opacity: 1;
+    transform: translateY(0);
+}
+h2 {
+    font-size: 3rem;
+    text-align: center;
+    margin-bottom: 2rem;
+    color: var(--glow-color-blue);
+    text-shadow: 0 0 10px var(--glow-color-blue);
+}
+
+/* --- Cards and Grids --- */
+.stat-grid, .feature-grid, .contact-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 2rem;
+    margin-top: 3rem;
+}
+.stat-card, .feature-card, .contact-card {
+    background: var(--card-bg-light);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--border-color-light);
+    border-radius: 15px;
+    padding: 2.5rem;
+    text-align: center;
+    transition: transform 0.4s ease, box-shadow 0.4s ease;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 5px 20px rgba(0, 0, 0, 0.3), inset 0 0 10px rgba(255, 255, 255, 0.05);
+}
+.stat-card:hover, .feature-card:hover, .contact-card:hover {
+    transform: translateY(-10px);
+    box-shadow: 0 15px 40px rgba(0, 0, 0, 0.5), 0 0 20px var(--glow-color-blue);
+}
+.stat-card i, .feature-card i, .contact-card i {
+    font-size: 3rem;
+    color: var(--glow-color-blue);
+    margin-bottom: 1rem;
+    text-shadow: 0 0 10px var(--glow-color-blue);
+    animation: iconGlow 2s infinite alternate;
+}
+.stat-card h3, .feature-card h3, .contact-card h3 {
+    font-size: 1.5rem;
+    color: #fff;
+}
+.stat-card p, .feature-card p, .contact-card p {
+    font-size: 1rem;
+    opacity: 0.8;
+}
+
+/* --- Flowchart --- */
+.flowchart-container {
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+    position: relative;
+    padding-left: 50px;
+    border-left: 2px dashed var(--link-color);
+}
+.flowchart-container::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 49px;
+    height: 0;
+    width: 2px;
+    background: linear-gradient(to bottom, transparent, var(--link-color));
+    animation: flowLineProgress 2s forwards;
+}
+.flow-step-pro {
+    display: flex;
+    align-items: center;
+    gap: 2rem;
+    background: var(--card-bg-light);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--border-color-light);
+    border-left: 5px solid var(--link-color);
+    padding: 1.5rem;
+    border-radius: 15px;
+    transition: all 0.5s ease;
+    transform: translateX(0);
+}
+.flow-step-pro:hover {
+    transform: translateX(20px);
+    box-shadow: 0 5px 25px rgba(0, 0, 0, 0.5);
+}
+.step-icon {
+    width: 60px;
+    height: 60px;
+    background: var(--link-color);
+    border-radius: 50%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    color: #fff;
+    font-size: 1.5rem;
+    flex-shrink: 0;
+    box-shadow: 0 0 15px var(--link-color);
+}
+
+/* --- Contact Section --- */
+.contact-card a {
+    color: var(--link-color);
+    text-decoration: none;
+    font-weight: 500;
+    transition: color 0.3s ease;
+}
+.contact-card a:hover {
+    color: #fff;
+}
+
+/* --- Footer --- */
+footer {
+    padding: 2rem 1rem;
+    text-align: center;
+    background-color: #0d1222;
+    border-top: 1px solid var(--border-color-light);
+}
+
+/* --- Responsive --- */
+@media (max-width: 768px) {
+    header h1 {
+        font-size: 4rem;
+    }
+    header p.typewriter {
+        font-size: 1.2rem;
+        animation: typing 4s steps(25, end) forwards, blink-caret 0.75s step-end infinite; /* ปรับ steps */
+    }
+    .flowchart-container {
+        padding-left: 20px;
+    }
+    .flowchart-container::before {
+        left: 19px;
+    }
+    .off-canvas-nav {
+        width: 100%; /* เต็มจอในมือถือ */
+        transform: translateX(100%);
+    }
+    .site-wrapper.nav-open {
+        transform: translateX(-100%);
+    }
+}
+@media (max-width: 480px) {
+    header h1 {
+        font-size: 3rem;
+    }
+    .login-form {
+        padding: 2rem;
+    }
+    .nav-toggle-btn {
+        width: 50px;
+        height: 50px;
+        font-size: 1.5rem;
+    }
+}
+    </style>
+</head>
+<body>
+
+    <canvas class="water-background" id="waterBg"></canvas>
+
+    <div class="login-page" id="loginPage" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+        <form class="login-form">
+            <h2 id="loginTitle"><i class="fas fa-sign-in-alt"></i>เข้าสู่ระบบ</h2>
+            <div class="input-group">
+                <label for="username"><i class="fas fa-user-circle"></i>ชื่อผู้ใช้</label>
+                <input type="text" id="username" placeholder="Username" required autocomplete="username" />
+            </div>
+            <div class="input-group">
+                <label for="password"><i class="fas fa-key"></i>รหัสผ่าน</label>
+                <input type="password" id="password" placeholder="Password" required autocomplete="current-password" />
+            </div>
+            <div class="error-message" id="errorMsg" aria-live="polite"></div>
+            <button type="submit" class="cta-button"><i class="fas fa-unlock"></i>เข้าสู่ระบบ</button>
+        </form>
+    </div>
+
+    <div class="site-wrapper">
+        <div id="offCanvasNav" class="off-canvas-nav" aria-hidden="true">
+            <button class="close-btn" aria-label="ปิดเมนูนำทาง"><i class="fas fa-times"></i></button>
+            <div class="nav-links-full">
+                <a href="#home" class="nav-link-full active" data-target="home"><i class="fas fa-home"></i> หน้าแรก</a>
+                <a href="#about" class="nav-link-full" data-target="about"><i class="fas fa-info-circle"></i> about us</a>
+                <a href="#features" class="nav-link-full" data-target="features"><i class="fas fa-cogs"></i> feature</a>
+                <a href="#flowchart" class="nav-link-full" data-target="flowchart"><i class="fas fa-project-diagram"></i> Work plan</a>
+                <a href="#contact" class="nav-link-full" data-target="contact"><i class="fas fa-envelope"></i> Contact us</a>
+            </div>
+        </div>
+
+        <button id="navToggleBtn" class="nav-toggle-btn" aria-label="เปิดเมนูนำทาง"><i class="fas fa-bars"></i></button>
+
+        <header id="home">
+            <div class="hero-content">
+                <h1 data-speed="1.2">AquaGuard</h1>
+                <p class="typewriter" data-speed="1.1">Smart watering system for your garden... easily</p>
+            </div>
+        </header>
+
+        <main class="container">
+            <section id="about">
+                <h2><i class="fas fa-info-circle"></i>about us</h2>
+                <p>AquaGuard It is an intelligent watering system that allows you to manage your watering precisely and easily, with control via your smartphone or the best designed web application.</p>
+                <div class="stat-grid">
+                    <div class="stat-card">
+                        <i class="fas fa-water"></i>
+                        <h3>90%</h3>
+                        <p>Save water</p>
+                    </div>
+                    <div class="stat-card">
+                        <i class="fas fa-leaf"></i>
+                        <h3>100%</h3>
+                        <p>The plant is growing perfectly.</p>
+                    </div>
+                    <div class="stat-card">
+                        <i class="fas fa-clock"></i>
+                        <h3>100%</h3>
+                        <p>Save time</p>
+                    </div>
+                </div>
+            </section>
+
+            <section id="features">
+                <h2><i class="fas fa-cogs"></i>Smart features</h2>
+                <div class="feature-grid">
+                    <div class="feature-card">
+                        <i class="fas fa-mobile-alt"></i>
+                        <h3>Control via smartphone</h3>
+                        <p>Order and check status anytime, anywhere via modern application.</p>
+                    </div>
+                    <div class="feature-card">
+                        <i class="fas fa-calendar-alt"></i>
+                        <h3>Smart timer</h3>
+                        <p>Set an automatic watering schedule or let the system work itself according to the weather conditions.</p>
+                    </div>
+                    <div class="feature-card">
+                        <i class="fas fa-cloud-sun-rain"></i>
+                        <h3>Environmental sensors</h3>
+                        <p>The system will adjust its operation based on the soil moisture and rainfall detected in real time.</p>
+                    </div>
+                </div>
+            </section>
+
+            <section id="flowchart">
+                <h2><i class="fas fa-project-diagram"></i>System work plan</h2>
+                <div class="flowchart-container">
+                    <div class="flow-step-pro active">
+                        <div class="step-icon"><i class="fas fa-tint"></i></div>
+                        <div class="step-content">
+                            <h3>Soil moisture sensor</h3>
+                            <p>Accurately measure soil moisture to analyze plant water requirements.</p>
+                        </div>
+                    </div>
+                    <div class="flow-step-pro">
+                        <div class="step-icon"><i class="fas fa-chart-line"></i></div>
+                        <div class="step-content">
+                            <h3>Process data in real time</h3>
+                            <p>Send data to the server for analysis and decision on whether to start watering.</p>
+                        </div>
+                    </div>
+                    <div class="flow-step-pro">
+                        <div class="step-icon"><i class="fas fa-water-wave"></i></div>
+                        <div class="step-content">
+                            <h3>Control and operate valves</h3>
+                            <p>Send commands back to the system to open-close valves according to the set zones accurately.</p>
+                        </div>
+                    </div>
+                    <div class="flow-step-pro">
+                        <div class="step-icon"><i class="fas fa-bell"></i></div>
+                        <div class="step-content">
+                            <h3>Work status notification</h3>
+                            <p>Send notifications to user applications when a task is completed.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="contact">
+                <h2><i class="fas fa-envelope"></i>Contact us</h2>
+                <p>You can contact us directly through the channels below. Our team is available to answer your questions at any time.</p>
+                <div class="contact-grid">
+                    <div class="contact-card">
+                        <i class="fas fa-envelope"></i>
+                        <h3>Email</h3>
+                        <a href="mailto:contact@aquaguard.com">yeanyean226@gmail.com</a>
+                    </div>
+                    <div class="contact-card">
+                        <i class="fas fa-phone"></i>
+                        <h3>telephone</h3>
+                        <a href="tel:080-123-4567">064-327-0959</a>
+                    </div>
+                    <div class="contact-card">
+                        <i class="fab fa-facebook-f"></i>
+                        <h3>Facebook</h3>
+                        <a href="#">Yean Yean</a>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+
+        <footer>
+            &copy; 2025 AquaGuard By EL.2101.
+        </footer>
+    </div>
+    <script>
+      document.addEventListener('DOMContentLoaded', () => {
+    // --- กำหนดตัวแปรสำหรับองค์ประกอบต่างๆ ---
+    const loginPage = document.getElementById('loginPage');
+    const loginForm = document.querySelector('.login-form');
+    const loginError = document.getElementById('errorMsg');
+    const siteWrapper = document.querySelector('.site-wrapper');
+    const offCanvasNav = document.getElementById('offCanvasNav');
+    const navToggleBtn = document.getElementById('navToggleBtn');
+    const closeNavBtn = offCanvasNav.querySelector('.close-btn');
+    const navLinksFull = offCanvasNav.querySelectorAll('.nav-link-full');
+    const sections = document.querySelectorAll('main section');
+    const heroElements = document.querySelectorAll('[data-speed]');
+    const typewriterElement = document.querySelector('.typewriter');
+
+    // --- เริ่มต้น: ซ่อนหน้าหลักและเมนูทั้งหมด, แสดงหน้าล็อกอิน ---
+    loginPage.classList.add('active');
+    siteWrapper.classList.remove('active');
+    navToggleBtn.style.display = 'none';
+    offCanvasNav.classList.remove('open');
+
+    // --- Live Water Surface Effect (Canvas) ---
+    const waterBgCanvas = document.getElementById('waterBg');
+    if (waterBgCanvas) {
+        const ctx = waterBgCanvas.getContext('2d');
+        let width, height;
+        const resizeCanvas = () => {
+            width = waterBgCanvas.width = window.innerWidth;
+            height = waterBgCanvas.height = window.innerHeight;
+        };
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        const drawWave = (time) => {
+            ctx.clearRect(0, 0, width, height);
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+            ctx.fillRect(0, 0, width, height);
+
+            const gradient = ctx.createLinearGradient(0, 0, width, 0);
+            gradient.addColorStop(0, 'rgba(0, 123, 255, 0.5)');
+            gradient.addColorStop(0.5, 'rgba(0, 123, 255, 0.2)');
+            gradient.addColorStop(1, 'rgba(0, 123, 255, 0.5)');
+
+            ctx.strokeStyle = gradient;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let x = 0; x < width; x++) {
+                const y = height / 2 + Math.sin(x * 0.01 + time * 0.002) * 20 + Math.cos(x * 0.005 + time * 0.001) * 10;
+                ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+        };
+
+        const animateWaves = (time) => {
+            requestAnimationFrame(animateWaves);
+            drawWave(time);
+        };
+        animateWaves(0);
+    }
+
+    // --- Login Form Submission ---
+    loginForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+
+        const usernameInput = document.getElementById('username').value.trim();
+        const passwordInput = document.getElementById('password').value.trim();
+
+        if (usernameInput === 'admin' && passwordInput === '1234') {
+            console.log('Login successful. Transitioning to main content.');
+            loginPage.classList.remove('active');
+            
+            // ใช้ setTimeout เพื่อให้แน่ใจว่าการเปลี่ยนหน้าจอเกิดขึ้นหลังจาก CSS transition ของ loginPage จบลง
+            setTimeout(() => {
+                loginPage.style.display = 'none';
+                siteWrapper.style.opacity = '1';
+                siteWrapper.style.pointerEvents = 'auto';
+                navToggleBtn.style.display = 'flex';
+                loginError.textContent = '';
+                
+                // เรียกฟังก์ชันที่เกี่ยวข้องทั้งหมด
+                handleScroll();
+                startTypewriter();
+                window.addEventListener('scroll', handleScroll);
+            }, 600);
+
+        } else {
+            console.log('Login failed. Invalid username or password.');
+            loginError.textContent = 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง';
+        }
+    });
+
+    // --- Off-Canvas Navigation Toggle ---
+    navToggleBtn.addEventListener('click', () => {
+        offCanvasNav.classList.toggle('open');
+        siteWrapper.classList.toggle('nav-open');
+        navToggleBtn.setAttribute('aria-expanded', offCanvasNav.classList.contains('open'));
+    });
+
+    closeNavBtn.addEventListener('click', () => {
+        offCanvasNav.classList.remove('open');
+        siteWrapper.classList.remove('nav-open');
+        navToggleBtn.setAttribute('aria-expanded', 'false');
+    });
+
+    document.addEventListener('click', (e) => {
+        if (!offCanvasNav.contains(e.target) && !navToggleBtn.contains(e.target) && offCanvasNav.classList.contains('open')) {
+            offCanvasNav.classList.remove('open');
+            siteWrapper.classList.remove('nav-open');
+            navToggleBtn.setAttribute('aria-expanded', 'false');
+        }
+    });
+
+    // --- Parallax & Scroll-based Animations ---
+    const handleScroll = () => {
+        const scrollY = window.pageYOffset;
+
+        heroElements.forEach(el => {
+            const speed = parseFloat(el.getAttribute('data-speed'));
+            const yPos = -(scrollY * speed);
+            el.style.transform = `translateY(${yPos}px)`;
+        });
+
+        sections.forEach(sec => {
+            const rect = sec.getBoundingClientRect();
+            if (rect.top <= window.innerHeight * 0.8 && rect.bottom >= 0) {
+                sec.classList.add('animate');
+            }
+        });
+    };
+
+    // --- Smooth Scroll for Off-Canvas Nav Links ---
+    navLinksFull.forEach(link => {
+        link.addEventListener('click', (e) => {
+            e.preventDefault();
+            const targetId = link.getAttribute('data-target');
+            const targetElement = document.getElementById(targetId);
+
+            if (targetElement) {
+                offCanvasNav.classList.remove('open');
+                siteWrapper.classList.remove('nav-open');
+                navToggleBtn.setAttribute('aria-expanded', 'false');
+
+                setTimeout(() => {
+                    window.scrollTo({
+                        top: targetElement.offsetTop,
+                        behavior: 'smooth'
+                    });
+
+                    navLinksFull.forEach(l => l.classList.remove('active'));
+                    link.classList.add('active');
+                }, 500);
+            }
+        });
+    });
+
+    // --- Typewriter Effect Function ---
+    function startTypewriter() {
+        if (typewriterElement) {
+            typewriterElement.style.width = '0';
+            typewriterElement.style.animation = 'none';
+            void typewriterElement.offsetWidth;
+            typewriterElement.style.animation = 'typing 4s steps(40, end) forwards, blink-caret 0.75s step-end infinite';
+        }
+    }
+});
+    </script>
+</body>
+</html>
